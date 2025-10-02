@@ -1,0 +1,98 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  namespace: spring-k8s
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: keycloak
+  template:
+    metadata:
+      labels:
+        app: keycloak
+    spec:
+      containers:
+      - name: keycloak
+        image: quay.io/keycloak/keycloak:21.1.1
+        args:
+          - start-dev
+        env:
+          - name: KC_DB
+            value: "postgres"
+          - name: KC_DB_URL_HOST
+            value: "keycloak-postgres"
+          - name: KC_DB_URL_PORT
+            value: "5432"
+          - name: KC_DB_URL_DATABASE
+            valueFrom:
+              secretKeyRef:
+                name: keycloak-db-secrets
+                key: postgres-db
+          - name: KC_DB_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: keycloak-db-secrets
+                key: postgres-user
+          - name: KC_DB_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: keycloak-db-secrets
+                key: postgres-password
+          - name: KC_HTTP_RELATIVE_PATH
+            value: ""
+          - name: KC_HOSTNAME
+            value: "keycloak.local"
+        ports:
+          - containerPort: 8080
+            name: http
+
+        # STARTUP PROBE: laisse le temps au serveur de démarrer sans déclencher la liveness
+        startupProbe:
+          httpGet:
+            path: /
+            port: 8080
+          failureThreshold: 30   # 30 * periodSeconds = 300s = 5 minutes
+          periodSeconds: 10
+          timeoutSeconds: 5
+
+        readinessProbe:
+          httpGet:
+            path: /q/health/ready
+            port: 8080
+          initialDelaySeconds: 30
+          timeoutSeconds: 5
+          periodSeconds: 10
+          failureThreshold: 5
+
+        livenessProbe:
+          httpGet:
+            path: /q/health/live
+            port: 8080
+          initialDelaySeconds: 120
+          timeoutSeconds: 5
+          periodSeconds: 30
+          failureThreshold: 5
+
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "1Gi"
+          limits:
+            cpu: "2"
+            memory: "2Gi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  namespace: spring-k8s
+spec:
+  selector:
+    app: keycloak
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+  type: ClusterIP

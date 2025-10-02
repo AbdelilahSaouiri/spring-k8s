@@ -1,0 +1,85 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spring-app
+  namespace: spring-k8s
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: spring-app
+  template:
+    metadata:
+      labels:
+        app: spring-app
+    spec:
+      containers:
+      - name: spring-app
+        image: spring-k8s:latest   # remplace par ton image
+        imagePullPolicy: IfNotPresent
+        env:
+          - name: DB_HOST
+            value: "mariadb"
+          - name: DB_NAME
+            value: "users_db"
+          - name: DB_USER
+            valueFrom:
+              secretKeyRef:
+                name: app-db-secrets
+                key: mariadb-user
+          - name: DB_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: app-db-secrets
+                key: mariadb-password
+          - name: KEYCLOAK_ISSUER_URI
+            value: "http://keycloak.local/realms/sprinng-k8s"
+          - name: SPRING_SECURITY_OAUTH2_RESOURCE_SERVER_JWT_JWK_SET_URI
+            value: "http://keycloak.local/realms/sprinng-k8s/protocol/openid-connect/certs"
+        ports:
+          - containerPort: 8085
+        volumeMounts:
+          - name: config
+            mountPath: /config
+        readinessProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: 8085
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /actuator/health/liveness
+            port: 8085
+          initialDelaySeconds: 30
+          periodSeconds: 20
+        resources:
+          requests:
+            cpu: "200m"
+            memory: "256Mi"
+          limits:
+            cpu: "1"
+            memory: "1Gi"
+      volumes:
+        - name: config
+          configMap:
+            name: spring-app-config
+            items:
+              - key: application.yml
+                path: application.yml
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: spring-app
+  namespace: spring-k8s
+spec:
+  selector:
+    app: spring-app
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8085
+      targetPort: 8085
+  type: ClusterIP
+

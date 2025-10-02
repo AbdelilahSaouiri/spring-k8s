@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: spring-app-config
+  namespace: spring-k8s
+data:
+  application.yml: |
+    spring:
+      application:
+        name: k8s
+
+      datasource:
+        url: jdbc:mariadb://${DB_HOST: mariadb}:3306/${DB_NAME:users_db}?createDatabaseIfNotExists=true&useSSL=false
+        username: ${DB_USER:root}
+        password: ${DB_PASSWORD:secret}
+        driver-class-name: org.mariadb.jdbc.Driver
+
+      jpa:
+        generate-ddl: true
+        properties:
+          hibernate:
+            dialect: org.hibernate.dialect.MariaDBDialect
+
+      security:
+        oauth2:
+          resource-server:
+            jwt:
+              issuer-uri: ${KEYCLOAK_ISSUER_URI:http://keycloak:8080/realms/spring-k8s}
+
+    server:
+      port: 8085

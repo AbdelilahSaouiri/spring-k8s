@@ -1,0 +1,78 @@
+services:
+  mariadb:
+    image: mariadb:latest
+    container_name: mariadb
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: users_db
+      MARIADB_USER: root
+      MARIADB_PASSWORD: secret
+      MARIADB_ROOT_PASSWORD: secret
+    ports:
+      - '3306:3306'
+    volumes:
+      - mariadb-data:/var/lib/mysql
+    networks:
+      - app-network
+
+  spring-app:
+    build: .
+    container_name: spring
+    environment:
+      DB_HOST: mariadb
+      DB_NAME: users_db
+      DB_USER: root
+      DB_PASSWORD: secret
+    depends_on:
+      - mariadb
+      - keycloak
+    ports:
+      - '8085:8085'
+    networks:
+      - app-network
+
+  postgres-keycloak:
+    image: postgres:latest
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: ${POSTGRES_KEYCLOAK_USER:-keycloak}
+      POSTGRES_PASSWORD: ${POSTGRES_KEYCLOAK_PASSWORD:-keycloak_pass}
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    labels:
+      org.springframework.boot.ignore: "true"
+    networks:
+      - app-network
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:latest
+    restart: unless-stopped
+    depends_on:
+      - postgres-keycloak
+    environment:
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres-keycloak:5432/keycloak
+      KC_DB_USERNAME: ${POSTGRES_KEYCLOAK_USER:-keycloak}
+      KC_DB_PASSWORD: ${POSTGRES_KEYCLOAK_PASSWORD:-keycloak_pass}
+      KC_HOSTNAME: http://keycloak:8080/
+    ports:
+      - '8080:8080'
+    command: ["start-dev"]
+    volumes:
+      - ./keycloak/themes:/opt/keycloak/themes:ro
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  mariadb-data:
+  postgres-data:
+
